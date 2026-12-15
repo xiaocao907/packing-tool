@@ -2,6 +2,13 @@
 
 一个**单文件、零依赖、断网可用**的装箱测算工具，直接用浏览器打开 `packing-tool.html` 即可使用。
 
+## 在线入口
+
+**点击直接在线使用（无需下载）**：https://packing-calculator-75987.app.workbuddy.host/?sharecode=7USER675GU
+
+> 在线版与本地版功能一致；如需断网使用或存档，请下载下方的 `packing-tool.html`。
+> 发布入口管理：设置 — 数据管理 — 应用。
+
 ## 能做什么
 
 两级装箱，算法同构、场景分开：
