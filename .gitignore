@@ -1,0 +1,5 @@
+.workbuddy/
+*.tmp
+__*.txt
+__*.js
+__*.html
