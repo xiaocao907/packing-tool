@@ -234,7 +234,7 @@ code{background:#eef2f7;padding:1px 4px;border-radius:4px;font-size:11px}
 <header>
   <div>
     <h1>标准包装自动装箱工具 <span class="badge">护肤品外箱版</span></h1>
-    <div class="hint">本地单文件 · 零外部依赖 · 断网可用 · 口径可追溯 · 结果可导出复核报告 <b style="color:#2563eb">｜ 构建 v4 · 12-17 11:40（①单品1件/②整单2件/③产品1件 三模式商品清单独立不串）</b></div>
+    <div class="hint">本地单文件 · 零外部依赖 · 断网可用 · 口径可追溯 · 结果可导出复核报告 <b style="color:#2563eb">｜ 构建 v5 · 12-17 15:45（修 SC-01 数量非法失焦报错不再静默剔除SKU / SC-06 改参后首次导出即重算并下载）</b></div>
   </div>
   <div class="toolbar" style="margin:0">
     <button class="btn" id="btnCheck">全量自检</button>
@@ -443,7 +443,30 @@ function reportInvalid(errs,badEls){
   if(autoMode)return;
   showNotice('<b>输入有误，无法计算：</b><br>'+errs.map(e=>'· '+esc(e)).join('<br>'),'err');
   const el=$('warn');if(el)el.innerHTML='<div class="note err">'+errs.join('<br>')+'</div>';
+  // SC-01：校验失败时校验状态条必须出现红项，不得全绿冒充通过
+  const vb=$('validBar');if(vb){
+    vb.className='validbar bad';
+    vb.innerHTML='<span class="vtitle">校验状态</span>'+
+      '<span class="vitem no" title="'+esc(errs.join('；'))+'">入参校验未通过（'+errs.length+' 项）</span>'+
+      '<span class="vitem no">本次未计算，旧结果已失效</span>';
+  }
   if(badEls&&badEls.length){badEls.forEach(e=>e.classList.add('invalid'));focusFirstInvalid('');}
+}
+// SC-01：失焦时对单个字段做"确定非法态"校验（输入中不打断，失焦才报错）
+function fieldError(el){
+  if(!el||!el.matches||!el.matches('input,select,textarea'))return null;
+  if(el.id&&(el.id.startsWith('calib')||el.id==='calibCount'||el.id==='calibNote'))return null;
+  const raw=String(el.value),s=raw.trim(),v=+raw;
+  if(el.classList.contains('pc-qty'))
+    return (s===''||!isFinite(v)||v<=0||Math.floor(v)!==v)?'数量必须填正整数（当前：'+(s===''?'空':s)+'）。':null;
+  if(/\bpc-(l|w|h|wt)\b/.test(el.className))
+    return (s===''||!isFinite(v)||v<=0)?'长宽高与重量必须为正数。':null;
+  const labels={boxL:'容器长',boxW:'容器宽',boxH:'容器高',boxLoad:'承重'};
+  if(labels[el.id])return (s===''||!isFinite(v)||v<=0)?(labels[el.id]+'必须大于 0。'):null;
+  const nonneg={boxTare:'箱自重',gapItem:'件间距',gapWall:'贴壁',gapLayer:'层间距',gapTop:'顶部预留'};
+  if(nonneg[el.id])return (s===''||!isFinite(v)||v<0)?(nonneg[el.id]+'不能为负。'):null;
+  if(el.id==='reserve')return (s===''||!isFinite(v)||v<0||v>80)?'空间预留须在 0–80%。':null;
+  return null;
 }
 // 输入监听（事件委托，覆盖动态生成的商品行）：失焦行内校验 + 改动置 dirty（SC-01/02）
 function setupInputWatch(){
@@ -461,6 +484,14 @@ function setupInputWatch(){
     if(t.matches('input,select,textarea')&&!t.id.startsWith('calib')&&t.id!=='calibCount'&&t.id!=='calibNote'){
       if(!t.readOnly){markDirty(true);scheduleAutoRun();}
     }
+  },true);
+  // SC-01：失焦（focusout 冒泡）时若字段处于确定非法态，取消待排程的自动重算并显式报错；输入中仍静默
+  document.addEventListener('focusout',e=>{
+    const t=e.target;if(!t||!t.tagName||t.readOnly)return;
+    const err=fieldError(t);if(!err)return;
+    if(autoRunTimer){clearTimeout(autoRunTimer);autoRunTimer=null;} // 阻止自动重算用剔除后的数据冒充结论
+    markDirty(false);
+    reportInvalid([err],[t]);
   },true);
   // 后台兜底：预览面板切到后台时 setTimeout 会被浏览器节流，自动重算可能迟迟不跑。
   // 标签页重新可见 / 窗口重新聚焦时，若还有未重算的脏参数，立即补算，避免"结果停在旧值"。
@@ -700,7 +731,7 @@ function readProducts(){
       rot:q('.pc-rot input').checked,
       color:el.dataset.color
     };
-  }).filter(p=>p.l>0&&p.w>0&&p.h>0&&p.qty>0);
+  }).filter(p=>p.l>0&&p.w>0&&p.h>0); // SC-01：不再按 qty>0 过滤——非法数量交给 run() 统一校验拦截，禁止静默剔除SKU冒充整单结论
 }
 // cm → mm，仅供内部算法使用
 function toMM(list){return list.map(p=>Object.assign({},p,{l:p.l*10,w:p.w*10,h:p.h*10}));}
@@ -1206,8 +1237,13 @@ function run(){
   const products=toMM(productsCM);
   const errs=numErrs;
   Array.from($('prodBody').children).forEach((el,i)=>{
+    const name=(el.querySelector('.pc-name')||{}).value||('第 '+(i+1)+' 项');
     const q=s=>+el.querySelector(s).value;
-    if(!(q('.pc-l')>0&&q('.pc-w')>0&&q('.pc-h')>0))errs.push('第 '+(i+1)+' 项商品的长宽高必须为正数。');
+    if(!(q('.pc-l')>0&&q('.pc-w')>0&&q('.pc-h')>0))errs.push('商品「'+name+'」的长宽高必须为正数。');
+    // SC-01：数量必须为正整数，空/≤0/非整数一律拦截，不再静默剔除该SKU
+    const qtyRaw=el.querySelector('.pc-qty').value, qty=+qtyRaw;
+    if(String(qtyRaw).trim()===''||!isFinite(qty)||qty<=0||Math.floor(qty)!==qty)
+      errs.push('商品「'+name+'」的数量必须填正整数（当前：'+(String(qtyRaw).trim()===''?'空':qtyRaw)+'）。');
   });
   if(!products.length)errs.push('请至少填写一个有效商品。');
   if(box.maxLoad<=box.tare)errs.push('承重必须大于箱自重。');
@@ -2128,10 +2164,14 @@ function exportReport(){
   if(!state.results){showNotice('<b>请先计算再导出。</b>当前没有可导出的结果。','err');return;}
   // SC-02：参数改了但没重算，直接导出会带旧结果 -> 拦截并给一键重算出口
   if(state.dirty){
-    showNotice('<b>参数已修改但尚未重算，不能导出旧结果。</b><br>请先点「开始计算」用新参数重算，再导出报告。',
-      'err','<button class="tn-btn" id="tnRcalcExport">重算并导出</button>');
-    const b=$('tnRcalcExport');if(b)b.onclick=()=>{run();if(!state.dirty)exportReport();};
-    return;
+    // SC-06：改参后第一次点导出不再被吞——先用当前参数同步重算，再立即导出最新结果
+    const btn=$('btnExport');if(btn){btn.disabled=true;const old=btn.textContent;btn.textContent='重算中…';
+      setTimeout(()=>{btn.disabled=false;btn.textContent=old;},400);}
+    run();
+    if(state.dirty){ // 校验失败导致仍未重算成功：不能导出旧结果，给可见报错
+      showNotice('<b>参数有误，无法导出。</b><br>请先修正上方标红字段再点「开始计算」，当前显示的是失效的旧结果。','err');
+      return;
+    }
   }
   const {schemes,audits,box,gap,mode,validations,vwOK,manualVW,truncated,qtyWarns}=state.results,best=schemes[0];
   const img3=$('cv3d').toDataURL('image/png'),imgt=$('cvTop').toDataURL('image/png'),imgs=$('cvSide').toDataURL('image/png');
