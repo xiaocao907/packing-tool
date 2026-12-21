@@ -6,7 +6,7 @@
 <title>标准包装自动装箱工具 · 护肤品外箱版</title>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <style>
-:root{--bg:#eef2f7;--card:#fff;--ink:#111827;--sub:#64748b;--line:#e2e8f0;--brand:#2563eb;--brand-d:#1d4ed8;--brand-soft:#eff6ff;--warn:#b45309;--danger:#b91c1c;--ok:#15803d;--shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.05)}
+:root{--bg:#eef2f7;--card:#fff;--ink:#111827;--sub:#475569;--line:#e2e8f0;--brand:#2563eb;--brand-d:#1d4ed8;--brand-soft:#eff6ff;--warn:#9a3412;--danger:#b91c1c;--ok:#15803d;--shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.05)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
 .app{max-width:1460px;margin:0 auto;padding:20px}
@@ -34,6 +34,8 @@ header .btn.primary:hover{background:#eff6ff;color:var(--brand-d)}
 .panel h3{font-size:12px;margin:16px 0 9px;color:var(--sub);font-weight:700;letter-spacing:.6px}
 .row{display:grid;grid-template-columns:82px 1fr;gap:8px;align-items:center;margin-bottom:8px}
 .row label{font-size:12px;color:var(--sub)}
+/* O-01：出错字段就地红字——保证报错文案在用户视口内可见，不依赖滚到结果区顶部的横幅 */
+.field-err{color:var(--danger);font-size:11px;line-height:1.45;font-weight:600;margin-top:3px;grid-column:1/-1}
 input,select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;width:100%;background:#fff;color:var(--ink);transition:.15s}
 input:focus,select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.1)}
 select{height:35px}
@@ -234,7 +236,7 @@ code{background:#eef2f7;padding:1px 4px;border-radius:4px;font-size:11px}
 <header>
   <div>
     <h1>标准包装自动装箱工具 <span class="badge">护肤品外箱版</span></h1>
-    <div class="hint">本地单文件 · 零外部依赖 · 断网可用 · 口径可追溯 · 结果可导出复核报告 <b style="color:#2563eb">｜ 构建 v5 · 12-17 15:45（修 SC-01 数量非法失焦报错不再静默剔除SKU / SC-06 改参后首次导出即重算并下载）</b></div>
+    <div class="hint">本地单文件 · 零外部依赖 · 断网可用 · 口径可追溯 · 结果可导出复核报告 <b style="color:#2563eb">｜ 构建 v6 · 12-21 16:20（修实测回填KPI主结论与方案表不一致·双向覆盖·不再误报结果不可信 / 报错就地红字 / 无障碍label与对比度）</b></div>
   </div>
   <div class="toolbar" style="margin:0">
     <button class="btn" id="btnCheck">全量自检</button>
@@ -294,12 +296,12 @@ code{background:#eef2f7;padding:1px 4px;border-radius:4px;font-size:11px}
       </select></div>
       <div class="hint" style="margin:2px 0 8px;line-height:1.5">这里填的是<b>要装进去的那个容器</b>的内径：装箱时是外箱内径，装车时是货厢内径，单位 cm。选预设后直接改长宽高／承重即填入实际值，改动后下拉自动切为「自定义」。</div>
       <div class="grid4">
-        <div class="row"><label>长 L</label><input id="boxL" type="number" value="59" min="0" step="any"></div>
-        <div class="row"><label>宽 W</label><input id="boxW" type="number" value="39" min="0" step="any"></div>
-        <div class="row"><label>高 H</label><input id="boxH" type="number" value="29" min="0" step="any"></div>
-        <div class="row" id="rowLoad"><label id="labLoad">承重 g</label><input id="boxLoad" type="number" value="15000" min="0" step="any"></div>
+        <div class="row"><label for="boxL">长 L</label><input id="boxL" type="number" value="59" min="0" step="any" aria-label="容器长 L，单位厘米"></div>
+        <div class="row"><label for="boxW">宽 W</label><input id="boxW" type="number" value="39" min="0" step="any" aria-label="容器宽 W，单位厘米"></div>
+        <div class="row"><label for="boxH">高 H</label><input id="boxH" type="number" value="29" min="0" step="any" aria-label="容器高 H，单位厘米"></div>
+        <div class="row" id="rowLoad"><label id="labLoad" for="boxLoad">承重 g</label><input id="boxLoad" type="number" value="15000" min="0" step="any" aria-label="容器承重，单位克"></div>
       </div>
-      <div class="row" id="rowTare"><label>箱自重 g</label><input id="boxTare" type="number" value="0" min="0" step="any"></div>
+      <div class="row" id="rowTare"><label for="boxTare">箱自重 g</label><input id="boxTare" type="number" value="0" min="0" step="any" aria-label="箱自重，单位克"></div>
       <div class="step-next"><button type="button" class="btn mini" data-goto="stepList">下一步：填清单 →</button></div>
     </div>
   </details>
@@ -329,17 +331,17 @@ code{background:#eef2f7;padding:1px 4px;border-radius:4px;font-size:11px}
     <summary><span class="sn">4</span><span>口径与预留</span><span class="sd">一般不用改 · 已按实测校准</span><span class="sa">高级</span></summary>
     <div class="step-body">
       <div class="hint" style="margin:0 0 9px;line-height:1.6">默认「实测口径 0/0/0」：硬纸盒紧密咬合，由鼻贴200件/蜡纸425件两组实物反推验证。<b>除非你的货必须留缝或箱口要留空，否则保持默认即可。</b></div>
-      <div class="row"><label>口径预设</label><select id="gapPreset">
+      <div class="row"><label for="gapPreset">口径预设</label><select id="gapPreset" aria-label="口径预设">
         <option value="0,0,0,0">实测口径 0/0/0（硬盒紧密咬合 · 已校准）</option>
         <option value="0.2,0.3,0.1,0">通用口径 0.2/0.3/0.1（留间隙）</option>
         <option value="custom">自定义</option>
       </select></div>
       <div class="grid4" style="margin-top:8px">
-        <div class="row"><label>件间距</label><input id="gapItem" type="number" value="0" min="0" step="any"></div>
-        <div class="row"><label>贴壁</label><input id="gapWall" type="number" value="0" min="0" step="any"></div>
-        <div class="row"><label>层间距</label><input id="gapLayer" type="number" value="0" min="0" step="any"></div>
-        <div class="row"><label>顶部预留</label><input id="gapTop" type="number" value="0" min="0" step="any" title="最上层顶面到箱口的预留高度，单位 cm"></div>
-        <div class="row"><label>空间预留 %</label><input id="reserve" type="number" value="0" min="0" max="80" step="1" title="预留不装货的空间比例，长宽高按体积等效缩减"></div>
+        <div class="row"><label for="gapItem">件间距</label><input id="gapItem" type="number" value="0" min="0" step="any" aria-label="件间距，单位厘米"></div>
+        <div class="row"><label for="gapWall">贴壁</label><input id="gapWall" type="number" value="0" min="0" step="any" aria-label="贴壁间隙，单位厘米"></div>
+        <div class="row"><label for="gapLayer">层间距</label><input id="gapLayer" type="number" value="0" min="0" step="any" aria-label="层间距，单位厘米"></div>
+        <div class="row"><label for="gapTop">顶部预留</label><input id="gapTop" type="number" value="0" min="0" step="any" aria-label="顶部预留高度，单位厘米" title="最上层顶面到箱口的预留高度，单位 cm"></div>
+        <div class="row"><label for="reserve">空间预留 %</label><input id="reserve" type="number" value="0" min="0" max="80" step="1" aria-label="整体空间预留百分比" title="预留不装货的空间比例，长宽高按体积等效缩减"></div>
       </div>
       <div class="hint" style="margin-top:6px;line-height:1.6">件间距=两件之间的缝；贴壁=货到箱壁的缝；层间距=上下层之间的缝；顶部预留=顶层到箱口留空；空间预留%=整体留出不装货的比例。</div>
     </div>
@@ -450,7 +452,19 @@ function reportInvalid(errs,badEls){
       '<span class="vitem no" title="'+esc(errs.join('；'))+'">入参校验未通过（'+errs.length+' 项）</span>'+
       '<span class="vitem no">本次未计算，旧结果已失效</span>';
   }
-  if(badEls&&badEls.length){badEls.forEach(e=>e.classList.add('invalid'));focusFirstInvalid('');}
+  // O-01：在出错字段旁就地显示红字，保证用户在视口内直接看到"错在哪、怎么改"，
+  // 不依赖滚到结果区顶部的横幅（该横幅常因输入框在页面上方而落在视口外）。
+  if(badEls&&badEls.length){
+    badEls.forEach(e=>{
+      e.classList.add('invalid');
+      const box=e.closest('.pc-field')||e.closest('.row')||e.parentElement;
+      if(!box)return;
+      let tip=box.querySelector(':scope > .field-err');
+      if(!tip){tip=document.createElement('div');tip.className='field-err';box.appendChild(tip);}
+      tip.textContent=fieldError(e)||'此项填写有误，请检查。';
+    });
+    focusFirstInvalid('');
+  }
 }
 // SC-01：失焦时对单个字段做"确定非法态"校验（输入中不打断，失焦才报错）
 function fieldError(el){
@@ -474,8 +488,10 @@ function setupInputWatch(){
     const t=e.target;
     if(!t||!t.tagName)return;
     if(t.matches('input,select,textarea')&&!t.id.startsWith('calib')&&t.id!=='calibCount'&&t.id!=='calibNote'){
-      // 用户正在输入：清掉本字段红框，标脏并排程自动重算（静默，不弹"请点计算"）
+      // 用户正在输入：清掉本字段红框与就地红字，标脏并排程自动重算（静默，不弹"请点计算"）
       t.classList.remove('invalid');
+      const _box=t.closest('.pc-field')||t.closest('.row')||t.parentElement;
+      if(_box){const _tip=_box.querySelector(':scope > .field-err');if(_tip)_tip.remove();}
       if(!t.readOnly){markDirty(true);scheduleAutoRun();}
     }
   },true);
@@ -753,15 +769,15 @@ function renderProductRows(){
     el.className='prod-card';el.dataset.color=color;el.style.setProperty('--pc',color);
     el.innerHTML=
       '<div class="pc-head"><span class="pc-idx">'+(i+1)+'</span>'+
-      '<input class="pc-name" type="text" value="'+esc(p.name)+'" placeholder="商品名称">'+
-      '<button class="pc-del" title="删除该商品">×</button></div>'+
+      '<input class="pc-name" type="text" value="'+esc(p.name)+'" placeholder="商品名称" aria-label="第 '+(i+1)+' 项商品名称">'+
+      '<button class="pc-del" title="删除该商品" aria-label="删除第 '+(i+1)+' 项商品">×</button></div>'+
       '<div class="pc-line l3">'+
-      '<label class="pc-field"><span>长 cm</span><input class="pc-l" type="number" value="'+p.l+'" min="0" step="any"></label>'+
-      '<label class="pc-field"><span>宽 cm</span><input class="pc-w" type="number" value="'+p.w+'" min="0" step="any"></label>'+
-      '<label class="pc-field"><span>高 cm</span><input class="pc-h" type="number" value="'+p.h+'" min="0" step="any"></label></div>'+
+      '<label class="pc-field"><span>长 cm</span><input class="pc-l" type="number" value="'+p.l+'" min="0" step="any" aria-label="第 '+(i+1)+' 项商品长度，厘米"></label>'+
+      '<label class="pc-field"><span>宽 cm</span><input class="pc-w" type="number" value="'+p.w+'" min="0" step="any" aria-label="第 '+(i+1)+' 项商品宽度，厘米"></label>'+
+      '<label class="pc-field"><span>高 cm</span><input class="pc-h" type="number" value="'+p.h+'" min="0" step="any" aria-label="第 '+(i+1)+' 项商品高度，厘米"></label></div>'+
       '<div class="pc-line l2">'+
-      '<label class="pc-field"><span>单件重量 (g)</span><input class="pc-wt" type="number" value="'+p.weight+'"></label>'+
-      '<label class="pc-field pc-qty-wrap"><span>数量 (件)</span><input class="pc-qty" type="number" value="'+p.qty+'"></label></div>'+
+      '<label class="pc-field"><span>单件重量 (g)</span><input class="pc-wt" type="number" value="'+p.weight+'" aria-label="第 '+(i+1)+' 项单件重量，克"></label>'+
+      '<label class="pc-field pc-qty-wrap"><span>数量 (件)</span><input class="pc-qty" type="number" value="'+p.qty+'" aria-label="第 '+(i+1)+' 商品数量，件"></label></div>'+
       '<div class="pc-foot"><label class="pc-rot"><input type="checkbox"'+(p.rot!==false?' checked':'')+'> 允许自动旋转（6 姿态）</label>'+
       '<span class="pc-vol">单件 '+volL(p)+' L</span></div>';
     const sync=()=>{
@@ -1380,7 +1396,12 @@ function run(){
   // 无校准时才按箱数少优先、同箱数精确优先。避免虚高估算冒充推荐。
   const exact=s=>!s.packed; // 无 packed 的为规则/解析方案（精确），有 packed 的为启发式估算
   schemes.sort((a,b)=>{
-    if(calibHit){const ca=exact(a)||a.calibrated?1:0,cb=exact(b)||b.calibrated?1:0;if(ca!==cb)return cb-ca;}
+    // SC-01：实测回填/校准方案必须是主结论（KPI/推荐箱数取 schemes[0]）。
+    // 旧逻辑 exact(a)||a.calibrated 让未校准的「规则摆放」与校准方案同级，稳定排序下挤到第一，
+    // 导致 KPI 显示几何值 125、方案表显示实测 180 两套结论；这里把校准方案提到绝对优先。
+    const ua=!!(a.user||a.calibrated),ub=!!(b.user||b.calibrated);
+    if(ua!==ub)return ub?1:-1;
+    if(calibHit){const ca=exact(a)?1:0,cb=exact(b)?1:0;if(ca!==cb)return cb-ca;}
     return a.boxes-b.boxes||(exact(b)?1:0)-(exact(a)?1:0)||b.util-a.util;
   });
   const best=schemes[0];schemes.forEach(s=>s.best=(s===best));
@@ -1407,8 +1428,14 @@ function run(){
   const validations=[];
   schemes.forEach(s=>{
     if(!s.layout||!s.layout.length)return;
-    // 期望重量用方案里独立算出的 s.weight（规则方案为解析式），不能用布局自身求和，否则"重量不符"是永真式
-    const v=validateLayout(box,gap,s.layout,s.expect,s.weight>0?s.weight:null);
+    // SC-01：校准方案的 total 是物理试装结论，几何布局画不出超出几何满铺的那部分件，
+    // 布局件数/重量与实测件数天然不等；不能用几何布局去核对实测期望值，否则合法回填被误报
+    // "件数不符/重量不符/结果不可信"。校准方案改按布局实际件数核对（跳过件数、重量比对），
+    // 越界/重叠/超重这些真正的不变量仍照常校验（validateLayout 内部用布局自身合计查超重）。
+    const cal=!!(s.calibrated||(s.plan&&s.plan.calibrated));
+    const expectN=cal?s.layout.length:s.expect;
+    const expectW=cal?null:(s.weight>0?s.weight:null);
+    const v=validateLayout(box,gap,s.layout,expectN,expectW);
     validations.push({scheme:s.name,...v});
   });
   // 整单守恒：各箱实际放入 + 未放入 = 参与模拟的件数（独立于摆放算法）
@@ -1582,10 +1609,14 @@ function updateViewInfo(){
   if(!s||!box)return;
   const ls=layerList(),total=state.display.length,cur=state.layer>=0?ls[state.layer]:null;
   const plainName=String(s.name||'').replace(/<[^>]+>/g,'');
-  let txt='方案「'+plainName+'」 · '+total+' 件 · 箱 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm · 共'+ls.length+'层';
+  // SC-01：实测回填件数可能高于几何排布（实物装填方式几何算法无法表达），视图只能画几何排布。
+  // 明确标注"视图为几何示意、件数以实测为准"，避免用户看到视图件数≠KPI 件数而困惑。
+  const calMismatch=s.plan&&s.plan.calibrated&&s.plan.total>total;
+  const calNote=calMismatch?(' · 几何示意 '+total+' 件，实测结论 '+s.plan.total+' 件/箱以实物为准'):'';
+  let txt='方案「'+plainName+'」 · '+total+' 件 · 箱 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm · 共'+ls.length+'层'+calNote;
   if(cur){
     const upto=ls.slice(0,state.layer+1).reduce((n,l)=>n+l.items.length,0);
-    txt='第 '+(state.layer+1)+'/'+ls.length+' 层 · 本层 '+cur.items.length+' 件 · 累计 '+upto+'/'+total+' 件';
+    txt='第 '+(state.layer+1)+'/'+ls.length+' 层 · 本层 '+cur.items.length+' 件 · 累计 '+upto+'/'+total+' 件'+calNote;
   }
   if(state.drawSampled)txt+=' · 3D抽样显示'+state.drawSampled.shown+'/'+state.drawSampled.total+'件（件数/校验按全量）';
   $('viewInfo').textContent=txt;
@@ -1733,9 +1764,11 @@ function renderResults(){
     '<span class="vitem '+c[1]+'" title="'+esc(c[2])+'">'+c[0]+'</span>').join('')+
     '<span class="vitem" style="color:var(--muted-foreground)">口径已按实测校准 · 新SKU仍建议试装复核</span>';
   const isTL=state.results.mode==='rec-truck';
+  // SC-01：推荐行命中实测回填时，KPI 主结论标注"(实测)"，与方案表/提示口径一致
+  const kpiCal=!!(best.user||best.calibrated);
   const kpiList=[
-    [isTL?'所需车数':'推荐箱数',best.boxes,isTL?'辆':'箱',isTL?'装完这批外箱要几辆车':'装完这批货最少要开几个箱'],
-    [isTL?'单车容量':'单箱容量',best.per?Math.round(best.per):'—',isTL?'箱/车':'件',isTL?'这一车能装几箱外箱':'一个箱子里能装几件'],
+    [isTL?'所需车数':'推荐箱数',best.boxes,isTL?'辆':'箱',isTL?'装完这批外箱要几辆车':'装完这批货最少要开几个箱'+(kpiCal?'（按实测件数算）':'')],
+    [isTL?'单车容量':'单箱容量',best.per?Math.round(best.per):'—',isTL?'箱/车':'件',isTL?'这一车能装几箱外箱':'一个箱子里能装几件'+(kpiCal?'；此值为物理试装实测件数，优先于几何推算':'')],
     ['平面占位率',((best.planar||0)*100).toFixed(1),'%','底层被货占掉的面积比例，越接近100%说明底摆得越满'],
     ['体积利用率',best.util>0?(best.util*100).toFixed(1):'—',best.util>0?'%':'','货的体积占箱子容积的比例；整单装箱时按该方案实际装法计算，接近100%是装满、不是超载']
   ];
