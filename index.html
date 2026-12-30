@@ -236,7 +236,7 @@ code{background:#eef2f7;padding:1px 4px;border-radius:4px;font-size:11px}
 <header>
   <div>
     <h1>标准包装自动装箱工具 <span class="badge">护肤品外箱版</span></h1>
-    <div class="hint">本地单文件 · 零外部依赖 · 断网可用 · 口径可追溯 · 结果可导出复核报告 <b style="color:#2563eb">｜ 构建 v6 · 12-21 16:20（修实测回填KPI主结论与方案表不一致·双向覆盖·不再误报结果不可信 / 报错就地红字 / 无障碍label与对比度）</b></div>
+    <div class="hint">本地单文件 · 零外部依赖 · 断网可用 · 口径可追溯 · 结果可导出复核报告 <b style="color:#2563eb">｜ 构建 v7 · 12-30 15:10（重量/承重/满重可留空：忽略重量只按尺寸算，跳过承重与人工搬运上限）</b></div>
   </div>
   <div class="toolbar" style="margin:0">
     <button class="btn" id="btnCheck">全量自检</button>
@@ -294,12 +294,12 @@ code{background:#eef2f7;padding:1px 4px;border-radius:4px;font-size:11px}
         </optgroup>
         <optgroup label="自定义"><option value="custom">自定义（直接改下方尺寸）</option></optgroup>
       </select></div>
-      <div class="hint" style="margin:2px 0 8px;line-height:1.5">这里填的是<b>要装进去的那个容器</b>的内径：装箱时是外箱内径，装车时是货厢内径，单位 cm。选预设后直接改长宽高／承重即填入实际值，改动后下拉自动切为「自定义」。</div>
+      <div class="hint" style="margin:2px 0 8px;line-height:1.5">这里填的是<b>要装进去的那个容器</b>的内径：装箱时是外箱内径，装车时是货厢内径，单位 cm。选预设后直接改长宽高／承重即填入实际值，改动后下拉自动切为「自定义」。<b>不知道重量时，承重和单件重量都可以留空，留空即忽略重量、只按尺寸算能装多少。</b></div>
       <div class="grid4">
         <div class="row"><label for="boxL">长 L</label><input id="boxL" type="number" value="59" min="0" step="any" aria-label="容器长 L，单位厘米"></div>
         <div class="row"><label for="boxW">宽 W</label><input id="boxW" type="number" value="39" min="0" step="any" aria-label="容器宽 W，单位厘米"></div>
         <div class="row"><label for="boxH">高 H</label><input id="boxH" type="number" value="29" min="0" step="any" aria-label="容器高 H，单位厘米"></div>
-        <div class="row" id="rowLoad"><label id="labLoad" for="boxLoad">承重 g</label><input id="boxLoad" type="number" value="15000" min="0" step="any" aria-label="容器承重，单位克"></div>
+        <div class="row" id="rowLoad"><label id="labLoad" for="boxLoad">承重 g</label><input id="boxLoad" type="number" value="15000" min="0" step="any" placeholder="可空" title="不知道重量可留空，留空仅按尺寸计算" aria-label="容器承重，单位克，可留空"></div>
       </div>
       <div class="row" id="rowTare"><label for="boxTare">箱自重 g</label><input id="boxTare" type="number" value="0" min="0" step="any" aria-label="箱自重，单位克"></div>
       <div class="step-next"><button type="button" class="btn mini" data-goto="stepList">下一步：填清单 →</button></div>
@@ -473,10 +473,17 @@ function fieldError(el){
   const raw=String(el.value),s=raw.trim(),v=+raw;
   if(el.classList.contains('pc-qty'))
     return (s===''||!isFinite(v)||v<=0||Math.floor(v)!==v)?'数量必须填正整数（当前：'+(s===''?'空':s)+'）。':null;
-  if(/\bpc-(l|w|h|wt)\b/.test(el.className))
-    return (s===''||!isFinite(v)||v<=0)?'长宽高与重量必须为正数。':null;
-  const labels={boxL:'容器长',boxW:'容器宽',boxH:'容器高',boxLoad:'承重'};
+  if(/\bpc-(l|w|h)\b/.test(el.className))
+    return (s===''||!isFinite(v)||v<=0)?'长宽高必须为正数。':null;
+  // 重量可留空：留空/0 = 重量未知，忽略承重与人工搬运上限，只按尺寸算
+  if(el.classList.contains('pc-wt'))
+    return (s!==''&&(!isFinite(v)||v<0))?'重量须为非负数，或留空（留空仅按尺寸算）。':null;
+  const labels={boxL:'容器长',boxW:'容器宽',boxH:'容器高'};
   if(labels[el.id])return (s===''||!isFinite(v)||v<=0)?(labels[el.id]+'必须大于 0。'):null;
+  if(el.id==='boxLoad')
+    return (s!==''&&(!isFinite(v)||v<0))?'承重须为非负数，或留空（留空仅按尺寸算）。':null;
+  if(el.classList.contains('ct-load')||el.classList.contains('tb-weight'))
+    return (s!==''&&(!isFinite(v)||v<0))?'重量须为非负数，或留空（留空仅按尺寸算）。':null;
   const nonneg={boxTare:'箱自重',gapItem:'件间距',gapWall:'贴壁',gapLayer:'层间距',gapTop:'顶部预留'};
   if(nonneg[el.id])return (s===''||!isFinite(v)||v<0)?(nonneg[el.id]+'不能为负。'):null;
   if(el.id==='reserve')return (s===''||!isFinite(v)||v<0||v>80)?'空间预留须在 0–80%。':null;
@@ -573,14 +580,14 @@ function updateScene(){
     bar.className='scenebar truck';
     bar.innerHTML='<span class="st">推荐模式 · 产品到运力</span><b>你填商品，工具推荐箱规 → 货车 → 装箱方式。</b>'+
       '<div class="sd">清单填<b>待装商品</b>（单件尺寸/重量/总数量）。从左侧候选箱规库逐个试装，按总箱数少优先；再用选中箱规的外箱去匹配货车。只提示可校验的确定性布局。</div>';
-    $('listTitle').textContent='待装商品清单';$('listHint').textContent='每一项 = 一件商品 · 数量填总件数';
+    $('listTitle').textContent='待装商品清单';$('listHint').textContent='每一项 = 一件商品 · 数量填总件数 · 重量不知道可留空（只按尺寸算）';
     return;
   }
   if(m==='rec-truck'){
     bar.className='scenebar truck';
     bar.innerHTML='<span class="st">推荐模式 · 外箱到运力</span><b>你填打包好的成品外箱，工具从内置车型里推荐车型和车数。</b>'+
       '<div class="sd">在下方<b>成品外箱库</b>填外径尺寸、单箱满重、这批发运箱数（可增删多行）。工具逐个车型试装，按<b>所需车数少→装载率高</b>推荐，并给出可校验的装车摆法。容器尺寸这步已隐藏，车型由内置货厢提供。</div>';
-    $('listTitle').textContent='成品外箱库';$('listHint').textContent='每行 = 一个成品外箱 · 填外径/满重/发运箱数';
+    $('listTitle').textContent='成品外箱库';$('listHint').textContent='每行 = 一个成品外箱 · 填外径/满重(可空)/发运箱数';
     return;
   }
   // 场景说明框样式四种模式统一：与推荐模式（产品到运力／外箱到运力）保持同一套颜色/底色/边框
@@ -589,12 +596,12 @@ function updateScene(){
     bar.innerHTML='<span class="st">装车测算</span><b>你填成品外箱和货车，工具算出这一车能装几箱。</b>'+
       '<div class="sd">下方清单里的每一项是<b>成品外箱</b>：长宽高填外箱尺寸，重量填单箱满重；只装一种外箱时数量填 1（单箱容量即每车箱数）。要看几辆车装完一批货，用整单模式填总箱数。</div>';
     $('listTitle').textContent='待装外箱清单';
-    $('listHint').textContent='每一项 = 一个成品外箱 · 单品模式数量填 1';
+    $('listHint').textContent='每一项 = 一个成品外箱 · 单品模式数量填 1 · 满重可留空';
   }else{
     $('listTitle').textContent='商品清单';
     bar.innerHTML='<span class="st">装箱测算</span><b>你填商品和外箱，工具算出这一箱能装几件。</b>'+
       '<div class="sd">下方清单里的每一项是<b>待装商品</b>（如精华、面霜）：长宽高填含包装的单件尺寸，重量填单件重。算完这一级，再到箱型预设里选货车测算第 ② 级。</div>';
-    $('listHint').textContent='每一项 = 一件待装商品 · 单品模式仅取第 1 项';
+    $('listHint').textContent='每一项 = 一件待装商品 · 单品模式仅取第 1 项 · 重量不知道可留空';
   }
 }
 // 应用容器预设（表内 mm → 界面 cm），并刷新场景文案
@@ -776,7 +783,7 @@ function renderProductRows(){
       '<label class="pc-field"><span>宽 cm</span><input class="pc-w" type="number" value="'+p.w+'" min="0" step="any" aria-label="第 '+(i+1)+' 项商品宽度，厘米"></label>'+
       '<label class="pc-field"><span>高 cm</span><input class="pc-h" type="number" value="'+p.h+'" min="0" step="any" aria-label="第 '+(i+1)+' 项商品高度，厘米"></label></div>'+
       '<div class="pc-line l2">'+
-      '<label class="pc-field"><span>单件重量 (g)</span><input class="pc-wt" type="number" value="'+p.weight+'" aria-label="第 '+(i+1)+' 项单件重量，克"></label>'+
+      '<label class="pc-field"><span>单件重量 (g，可空)</span><input class="pc-wt" type="number" value="'+(p.weight>0?p.weight:'')+'" min="0" step="any" placeholder="不知道可留空" title="留空即忽略重量，只按尺寸计算" aria-label="第 '+(i+1)+' 项单件重量，克，可留空"></label>'+
       '<label class="pc-field pc-qty-wrap"><span>数量 (件)</span><input class="pc-qty" type="number" value="'+p.qty+'" aria-label="第 '+(i+1)+' 商品数量，件"></label></div>'+
       '<div class="pc-foot"><label class="pc-rot"><input type="checkbox"'+(p.rot!==false?' checked':'')+'> 允许自动旋转（6 姿态）</label>'+
       '<span class="pc-vol">单件 '+volL(p)+' L</span></div>';
@@ -816,12 +823,12 @@ function switchProductsToMode(nextMode){
 
 function renderCartonRows(){
   const body=$('cartonRows');if(!body)return;body.innerHTML='';
-  const F=[['l','长cm'],['w','宽cm'],['h','高cm'],['load','承重g']];
+  const F=[['l','长cm'],['w','宽cm'],['h','高cm'],['load','承重g(可空)']];
   cartons().forEach((c,i)=>{
     const row=document.createElement('div');row.className='cl-card';
     row.innerHTML='<div class="cl-top"><input class="ct-name cl-name" type="text" value="'+esc(c.name)+'" placeholder="箱规名称">'+
       '<button class="cl-del" title="删除该箱规">×</button></div>'+
-      '<div class="cl-fields c4">'+F.map(([k,lab])=>'<label class="cl-field"><span>'+lab+'</span><input class="ct-'+k+'" type="number" value="'+c[k]+'" min="0" step="any"></label>').join('')+'</div>';
+      '<div class="cl-fields c4">'+F.map(([k,lab])=>'<label class="cl-field"><span>'+lab+'</span><input class="ct-'+k+'" type="number" value="'+c[k]+'" min="0" step="any"'+(k==='load'?' placeholder="可空" title="留空仅按尺寸算"':'')+'></label>').join('')+'</div>';
     const sync=()=>{const q=s=>row.querySelector(s);Object.assign(c,{name:q('.ct-name').value.trim()||'箱规'+ (i+1),l:+q('.ct-l').value,w:+q('.ct-w').value,h:+q('.ct-h').value,load:+q('.ct-load').value});};
     row.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',sync));
     row.querySelector('.cl-del').onclick=()=>{state.cartons=cartons().filter((_,k)=>k!==i);renderCartonRows();};
@@ -830,12 +837,12 @@ function renderCartonRows(){
 }
 function renderTruckBoxRows(){
   const body=$('truckBoxRows');if(!body)return;body.innerHTML='';
-  const F=[['l','外长cm'],['w','外宽cm'],['h','外高cm'],['weight','满重g'],['qty','箱数']];
+  const F=[['l','外长cm'],['w','外宽cm'],['h','外高cm'],['weight','满重g(可空)'],['qty','箱数']];
   truckBoxes().forEach((b,i)=>{
     const row=document.createElement('div');row.className='cl-card';
     row.innerHTML='<div class="cl-top"><input class="tb-name cl-name" type="text" value="'+esc(b.name)+'" placeholder="外箱名称">'+
       '<button class="cl-del" title="删除该外箱">×</button></div>'+
-      '<div class="cl-fields c5">'+F.map(([k,lab])=>'<label class="cl-field"><span>'+lab+'</span><input class="tb-'+k+'" type="number" value="'+b[k]+'" min="0" step="any"></label>').join('')+'</div>';
+      '<div class="cl-fields c5">'+F.map(([k,lab])=>'<label class="cl-field"><span>'+lab+'</span><input class="tb-'+k+'" type="number" value="'+b[k]+'" min="0" step="any"'+(k==='weight'?' placeholder="可空" title="留空仅按尺寸算"':'')+'></label>').join('')+'</div>';
     const sync=()=>{const q=s=>row.querySelector(s);Object.assign(b,{name:q('.tb-name').value.trim()||'外箱'+(i+1),l:+q('.tb-l').value,w:+q('.tb-w').value,h:+q('.tb-h').value,weight:+q('.tb-weight').value,qty:+q('.tb-qty').value});};
     row.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',sync));
     row.querySelector('.cl-del').onclick=()=>{state.truckBoxes=truckBoxes().filter((_,k)=>k!==i);renderTruckBoxRows();};
@@ -870,7 +877,7 @@ function readTruckBoxesFromDOM(){
 }
 function readCartonsMM(){
   return readCartonsFromDOM().map(c=>({name:c.name,L:c.l*10,W:c.w*10,H:c.h*10,maxLoad:c.load,tare:0}))
-    .filter(c=>c.L>0&&c.W>0&&c.H>0&&c.maxLoad>0);
+    .filter(c=>c.L>0&&c.W>0&&c.H>0); // 承重可留空：未知重量时只按尺寸算
 }
 
 /* ---------- 核心算法 A：规则网格 + 顶部补层 ---------- */
@@ -883,8 +890,10 @@ function gridPlan(box,p,gap,withTopFill){
     const nW=Math.max(0,Math.floor((box.W-2*gap.wall+gap.item)/(o.w+gap.item)));
     const nH=Math.max(0,Math.floor((box.H-2*gap.wall-top+gap.layer)/(o.h+gap.layer)));
     const geo=nL*nW*nH;
-    const cap=Math.floor((box.maxLoad-box.tare)/p.weight);
-    const weightBound=geo>cap;
+    // 重量未知（承重或单件重量为空/0）：不套承重约束，cap 视为无限，纯按尺寸几何排布
+    const knowWeight=box.maxLoad>0&&p.weight>0;
+    const cap=knowWeight?Math.floor((box.maxLoad-box.tare)/p.weight):Infinity;
+    const weightBound=knowWeight&&geo>cap;
     const main=Math.min(geo,cap);
     let extra=0,extraOrient=null,remainH=0;
     if(withTopFill&&!weightBound&&nH>0){
@@ -1010,7 +1019,7 @@ function packOrder(box,products,gap,limit){
   for(const it of items){
     let placed=false;
     for(const b of boxes){
-      if(b.weight+it.weight>box.maxLoad-box.tare)continue;
+      if(box.maxLoad>0&&it.weight>0&&b.weight+it.weight>box.maxLoad-box.tare)continue;
       const spot=findSpot(b.free,it,gap,b.placed,box);
       if(spot){placeItem(b,spot,it,gap);placed=true;break;}
     }
@@ -1077,7 +1086,7 @@ function validateLayout(box,gap,layout,items,weight){
   // 重量不符只在有独立期望值时比对；超重永远用布局自身合计重量，避免期望值为空时漏检
   if(weight!=null&&sum>0&&Math.abs(sum-weight)>1)
     bad.push({type:'重量不符',detail:'布局合计 '+sum+'g，记录 '+weight+'g'});
-  if(sum>box.maxLoad-box.tare+eps)
+  if(box.maxLoad>0&&sum>box.maxLoad-box.tare+eps)
     bad.push({type:'超重',detail:'布局合计 '+sum+'g > 承重 '+(box.maxLoad-box.tare)+'g'});
   return {ok:bad.length===0,bad};
 }
@@ -1098,13 +1107,15 @@ function diagnose(box,p,gap,plan){
   const footFree=(box.L-2*gap.wall)*(box.W-2*gap.wall)-plan.nL*plan.nW*plan.orient.l*plan.orient.w;
   const remainH=box.H-2*gap.wall-top-(plan.nH*plan.orient.h+Math.max(0,plan.nH-1)*gap.layer)-gap.layer;
   const lines=[];
-  lines.push('几何容量 '+geo+' 件（'+plan.nL+'×'+plan.nW+'×'+plan.nH+'），承重上限 '+cap+' 件，<b>实际能装 '+n+' 件/箱</b>（取小）。');
+  lines.push('几何容量 '+geo+' 件（'+plan.nL+'×'+plan.nW+'×'+plan.nH+'）'+
+    (isFinite(cap)?('，承重上限 '+cap+' 件，<b>实际能装 '+n+' 件/箱</b>（取小）。'):'，重量未填（忽略承重与搬运上限），<b>只按尺寸能装 '+n+' 件/箱</b>。'));
   lines.push('平面：底层占位 '+((plan.nL*plan.nW*plan.orient.l*plan.orient.w)/((box.L-2*gap.wall)*(box.W-2*gap.wall))*100).toFixed(1)+'%，横向余料 '+(footFree/100).toFixed(1)+'cm²。');
   lines.push('顶部：余 '+cm(remainH)+'cm；再叠一层需 '+cm(plan.orient.h)+'cm 件高 + '+cm(gap.layer)+'cm 层间 = '+cm(need)+'cm'+(remainH<need?'，还差 '+cm(need-remainH)+'cm → 高度放不下。':'，高度尚有余量。'));
   const common={real:n,geo,cap};
   if(plan.weightBound)return Object.assign({type:'weight',tag:'承重卡住',lead:'件数被承重上限卡住（几何能放 '+geo+' 件，但承重只允许 '+cap+' 件）。'},common,{lines});
   if(remainH<need&&plan.nH>0)return Object.assign({type:'height',tag:'高度卡住',lead:'件数被高度卡住：顶部余 '+cm(remainH)+'cm，不足以再叠一层（差 '+cm(need-remainH)+'cm）。不是承重问题。'},common,{lines});
-  return Object.assign({type:'plane',tag:'平面受限',lead:'高度、承重均允许更多层，件数主要受单层可排数量限制。可试更小的件间距或换箱型。'},common,{lines});
+  return Object.assign({type:'plane',tag:isFinite(cap)?'平面受限':'尺寸受限',
+    lead:isFinite(cap)?'高度、承重均允许更多层，件数主要受单层可排数量限制。可试更小的件间距或换箱型。':'件数仅由尺寸排布决定（不做承重约束），受层高与单层可排数量限制。可试更小的件间距或换箱型。'},common,{lines});
 }
 
 /* ---------- 推荐引擎：产品→箱规→货车 / 箱规→货车 ----------
@@ -1113,9 +1124,10 @@ function diagnose(box,p,gap,plan){
 // 统一容量：实测校准优先，且受承重与人工搬运上限双重约束
 function recCap(box,p,gap,skipUser){
   const raw=gridPlan(box,p,gap,true),cal=applyCalibration(box,p,gap,raw,skipUser);
-  const lift=Math.floor(LIFT_CAP/p.weight),load=Math.floor((box.maxLoad-box.tare)/p.weight);
+  const knowWeight=box.maxLoad>0&&p.weight>0;
+  const lift=knowWeight?Math.floor(LIFT_CAP/p.weight):Infinity,load=knowWeight?Math.floor((box.maxLoad-box.tare)/p.weight):Infinity;
   const cap=Math.min(cal.total,lift,load);
-  return {plan:cal,cap,calibrated:!!cal.calibrated,weightBound:load<raw.total,liftBound:lift<raw.total};
+  return {plan:cal,cap,calibrated:!!cal.calibrated,weightBound:knowWeight&&load<raw.total,liftBound:knowWeight&&lift<raw.total};
 }
 // 枚举货车：boxes 是成品外箱清单（mm），返回按装载率高→车数少排序的候选（装满优先）
 function recommendTrucks(boxes,gap0){
@@ -1150,7 +1162,7 @@ function runRecommend(){
     if(!productsCM.length)errs.push('成品外箱库里至少填一行箱数大于 0 的外箱。');
     productsCM.forEach((b,i)=>{
       if(!(b.l>0&&b.w>0&&b.h>0))errs.push('第 '+(i+1)+' 个外箱的长宽高须为正数（外径 cm）。');
-      if(!(b.weight>0))errs.push('第 '+(i+1)+' 个外箱满重须大于 0。');
+      if(!isFinite(b.weight)||b.weight<0)errs.push('第 '+(i+1)+' 个外箱满重不能为负，或留空仅按尺寸计算。');
     });
     products=toMM(productsCM);
   }else{
@@ -1159,7 +1171,8 @@ function runRecommend(){
     Array.from($('prodBody').children).forEach((el,i)=>{
       const q=s=>+el.querySelector(s).value;
       if(!(q('.pc-l')>0&&q('.pc-w')>0&&q('.pc-h')>0))errs.push('第 '+(i+1)+' 项尺寸须为正数。');
-      if(!(q('.pc-wt')>0))errs.push('第 '+(i+1)+' 项重量须大于 0。');
+      const wtRaw=el.querySelector('.pc-wt').value.trim(),wt=+wtRaw;
+      if(wtRaw!==''&&(!isFinite(wt)||wt<0))errs.push('第 '+(i+1)+' 项重量不能为负，或留空仅按尺寸计算。');
       if(!(q('.pc-qty')>0))errs.push('第 '+(i+1)+' 项数量须大于 0。');
     });
   }
@@ -1169,6 +1182,7 @@ function runRecommend(){
       Array.from(document.querySelectorAll('#truckBoxLib .cl-card')).forEach(row=>{
         const q=s=>row.querySelector(s);
         if(q('.cl-qty')&&!(q('.cl-qty').value>0))bad.push(q('.cl-qty'));
+        const wEl=q('.tb-weight');if(wEl&&wEl.value.trim()!==''&&(+wEl.value<0||!isFinite(+wEl.value)))bad.push(wEl);
       });
     }else{
       Array.from($('prodBody').children).forEach(el=>{
@@ -1176,7 +1190,7 @@ function runRecommend(){
         if(!(q('.pc-l').value>0))bad.push(q('.pc-l'));
         if(!(q('.pc-w').value>0))bad.push(q('.pc-w'));
         if(!(q('.pc-h').value>0))bad.push(q('.pc-h'));
-        if(!(q('.pc-wt').value>0))bad.push(q('.pc-wt'));
+        const wtEl=q('.pc-wt');if(wtEl&&wtEl.value.trim()!==''&&(+wtEl.value<0||!isFinite(+wtEl.value)))bad.push(wtEl);
         if(!(q('.pc-qty').value>0))bad.push(q('.pc-qty'));
       });
     }
@@ -1246,12 +1260,16 @@ function run(){
   const chk=(id,label,min,strict)=>{const el=document.getElementById(id);const v=+(el?el.value:NaN);
     if(!isFinite(v)||v<min||(strict&&v===min))numErrs.push(label+'必须'+(strict?'大于':'不小于')+min+'。');};
   chk('boxL','容器长',0,true);chk('boxW','容器宽',0,true);chk('boxH','容器高',0,true);
-  chk('boxLoad','承重',0,true);chk('boxTare','箱自重',0,false);
+  // 承重可留空：留空/0 表示未知重量，忽略承重约束，只按尺寸算
+  const blRaw=$('boxLoad').value.trim();
+  if(blRaw!==''&&(!isFinite(+blRaw)||+blRaw<0))numErrs.push('承重不能为负，或留空仅按尺寸计算。');
+  chk('boxTare','箱自重',0,false);
   chk('gapItem','件间距',0,false);chk('gapWall','贴壁',0,false);chk('gapLayer','层间距',0,false);chk('gapTop','顶部预留',0,false);
   const rv=+$('reserve').value;if(!isFinite(rv)||rv<0||rv>80)numErrs.push('空间预留须在 0–80% 之间。');
-  productsCM.forEach(p=>{if(!isFinite(p.weight)||p.weight<=0)numErrs.push('商品「'+p.name+'」重量必须大于 0。');});
+  productsCM.forEach(p=>{if(!isFinite(p.weight)||p.weight<0)numErrs.push('商品「'+p.name+'」重量不能为负，或留空仅按尺寸计算。');});
   const products=toMM(productsCM);
   const errs=numErrs;
+  const unknownW=box.maxLoad<=0||products.some(p=>!(p.weight>0));
   Array.from($('prodBody').children).forEach((el,i)=>{
     const name=(el.querySelector('.pc-name')||{}).value||('第 '+(i+1)+' 项');
     const q=s=>+el.querySelector(s).value;
@@ -1262,7 +1280,7 @@ function run(){
       errs.push('商品「'+name+'」的数量必须填正整数（当前：'+(String(qtyRaw).trim()===''?'空':qtyRaw)+'）。');
   });
   if(!products.length)errs.push('请至少填写一个有效商品。');
-  if(box.maxLoad<=box.tare)errs.push('承重必须大于箱自重。');
+  if(box.maxLoad>0&&box.maxLoad<=box.tare)errs.push('承重必须大于箱自重。');
   // 单品模式：单件根本装不进容器时必须显式报错，否则会算出「箱数=件数」的误导结果
   if(mode==='capacity'&&products.length){
     const pre=gridPlan(box,products[0],gap,true);
@@ -1282,7 +1300,7 @@ function run(){
       if(!(q('.pc-l').value>0))bad.push(q('.pc-l'));
       if(!(q('.pc-w').value>0))bad.push(q('.pc-w'));
       if(!(q('.pc-h').value>0))bad.push(q('.pc-h'));
-      if(!(q('.pc-wt').value>0))bad.push(q('.pc-wt'));
+      const wtEl=q('.pc-wt');if(wtEl&&wtEl.value.trim()!==''&&(+wtEl.value<0||!isFinite(+wtEl.value)))bad.push(wtEl);
       if(!(q('.pc-qty').value>0))bad.push(q('.pc-qty'));
     });
     reportInvalid(errs,bad);return;
@@ -1335,8 +1353,11 @@ function run(){
       calc:'floor(('+box.L+'−'+2*gap.wall+'+'+gap.item+')/('+g1.orient.l+'+'+gap.item+')) × floor(('+box.W+'−'+2*gap.wall+'+'+gap.item+')/('+g1.orient.w+'+'+gap.item+')) = '+g1.nL+' × '+g1.nW+' = '+(g1.nL*g1.nW)});
     audits.push({label:'层数',formula:'floor((H−2×贴壁+层距)/(高+层距))',
       calc:'floor(('+box.H+'−'+2*gap.wall+'+'+gap.layer+')/('+g1.orient.h+'+'+gap.layer+')) = '+g1.nH});
-    audits.push({label:'承重上限件数',formula:'floor((承重−箱自重)/单件重量)',
-      calc:'floor(('+box.maxLoad+'−'+box.tare+')/'+p.weight+') = '+g1.cap+(g1.weightBound?'（承重约束生效，顶层未满）':'（未触发）')});
+    audits.push((box.maxLoad>0&&p.weight>0)
+      ?{label:'承重上限件数',formula:'floor((承重−箱自重)/单件重量)',
+        calc:'floor(('+box.maxLoad+'−'+box.tare+')/'+p.weight+') = '+g1.cap+(g1.weightBound?'（承重约束生效，顶层未满）':'（未触发）')}
+      :{label:'重量口径',formula:'重量未知时忽略承重与人工搬运上限，只按尺寸几何排布',
+        calc:'承重 '+(box.maxLoad>0?box.maxLoad+'g':'未填')+' ｜ 单件重量 '+(p.weight>0?p.weight+'g':'未填')+' → 承重约束未参与，单箱容量由尺寸决定'});
     audits.push({label:'顶部预留与补层',formula:'顶部预留从可用高度中扣除；余高 = H−2×贴壁−顶部预留−(层数×高+(层数−1)×层距)−层距',
       calc:'顶部预留 '+cm(gap.top||0)+'cm；余高 '+cm(g2.remainH||0)+'cm；补 '+g2.extra+' 件'+(g2.extraOrient?'（姿态 '+g2.extraOrient.label+'）':'')});
     audits.push({label:'平面占位率',formula:'底层零件投影面积合计 ÷ 内腔底面积（底面积 = (L−2×贴壁)×(W−2×贴壁)）',
@@ -1415,7 +1436,7 @@ function run(){
     const kpiAudits=[
       {label:'KPI① 推荐箱数',formula:isOrder?'分品规则装箱 = Σ ceil(各SKU件数 ÷ 该SKU单箱容量)；与整单混装箱数比较后取推荐':'ceil(总件数 ÷ 单箱容量)',
         calc:'推荐方案「'+sName+'」共 '+best.boxes+' 箱'},
-      {label:'KPI② 单箱容量',formula:isOrder?'整单平均每箱件数 = 总件数 ÷ 推荐箱数（各SKU单箱容量明细见下方「分品规则装箱箱数」依据）':'单箱最优姿态规则排布，受承重与实测校准约束',
+      {label:'KPI② 单箱容量',formula:isOrder?'整单平均每箱件数 = 总件数 ÷ 推荐箱数（各SKU单箱容量明细见下方「分品规则装箱箱数」依据）':('单箱最优姿态规则排布'+(unknownW?'，忽略重量只按尺寸与实测校准':'，受承重与实测校准约束')),
         calc:isOrder?('总件数 '+tQty+' ÷ 推荐箱数 '+best.boxes+' = '+(best.per||0).toFixed(1)+' 件/箱（整单平均每箱件数）'):('推荐行 '+best.per+' 件/箱')},
       {label:'KPI③ 平面占位率（推荐行首箱）',formula:'首箱底层零件投影面积 ÷ 内腔底面积（底面积=(L−2×贴壁)×(W−2×贴壁)）',
         calc:'推荐方案「'+sName+'」首箱底层占位 '+((best.planar||0)*100).toFixed(1)+'%；基准容器 '+baseDim+'（箱内底面积，不是车厢）'},
@@ -1465,7 +1486,7 @@ function run(){
       }
     }catch(e){}
   }
-  state.results={schemes,audits,box,gap,mode,validations,vwOK,manualVW,truncated,qtyWarns,truckHint,
+  state.results={schemes,audits,box,gap,mode,validations,vwOK,manualVW,truncated,qtyWarns,truckHint,unknownW,
     truckTotal:(isTruckLoad&&products[0])?products[0].qty:0};
   renderResults();
   const warns=[];
@@ -1714,7 +1735,8 @@ function renderBasisNote(){
   bn.innerHTML='<b>基准容器</b>：'+who+' '+dim+'　｜　'+
     '<b>平面占位率</b> = 首箱底层货占面积 ÷ 内腔底面积　｜　'+
     '<b>体积利用率</b> = 首箱货总体积 ÷ 内腔容积　｜　接近 100% 表示装满、<b>不是超载</b>。'+
-    (mode==='capacity'||mode==='order'?' 这是「装箱」——基准是<b>箱子</b>，不是车厢。':'');
+    (mode==='capacity'||mode==='order'?' 这是「装箱」——基准是<b>箱子</b>，不是车厢。':'')+
+    (R&&R.unknownW?' <b>重量未填：忽略承重与人工搬运上限，仅按尺寸排布计算。</b>':'');
 }
 function updateResultGuide(){
   const el=$('resultGuide');if(!el)return;
@@ -1751,10 +1773,10 @@ function clearResults(){
 function renderResults(){
   updateResultGuide();
   renderBasisNote();
-  const {schemes,audits,box,validations,vwOK,truncated}=state.results,best=schemes[0];
+  const {schemes,audits,box,validations,vwOK,truncated,unknownW}=state.results,best=schemes[0];
   const bad=validations.filter(v=>!v.ok);
   const checks=[
-    ['不变量校验',bad.length===0?'ok':'no',bad.length===0?(validations.length+' 项检查通过（重叠/越界/超重/件数/守恒）'):(bad.length+' 项异常')],
+    ['不变量校验',bad.length===0?'ok':'no',bad.length===0?(validations.length+' 项检查通过（重叠/越界/'+(unknownW?'件数/守恒；重量未知未做超重校验':'超重/件数/守恒')+'）'):(bad.length+' 项异常')],
     ['体积重校验',vwOK?'ok':'no',vwOK?'独立手算一致':'手算与工具不符'],
     ['数量截断',(!truncated||!truncated.length)?'ok':'no',(!truncated||!truncated.length)?'未截断':(truncated.length+' 个SKU被截断')],
     ['口径确认','ok','已用两组真实SKU实测校准：鼻贴200件（精确）、蜡纸425件（精确）']
@@ -1762,7 +1784,7 @@ function renderResults(){
   $('validBar').className='validbar'+(checks.some(c=>c[1]==='no')?' bad':'');
   $('validBar').innerHTML='<span class="vtitle">校验状态</span>'+checks.map(c=>
     '<span class="vitem '+c[1]+'" title="'+esc(c[2])+'">'+c[0]+'</span>').join('')+
-    '<span class="vitem" style="color:var(--muted-foreground)">口径已按实测校准 · 新SKU仍建议试装复核</span>';
+    '<span class="vitem" style="color:var(--muted-foreground)">口径已按实测校准 · 新SKU仍建议试装复核'+(unknownW?' · <b>重量未填：仅按尺寸计算</b>':'')+'</span>';
   const isTL=state.results.mode==='rec-truck';
   // SC-01：推荐行命中实测回填时，KPI 主结论标注"(实测)"，与方案表/提示口径一致
   const kpiCal=!!(best.user||best.calibrated);
@@ -1836,14 +1858,14 @@ function renderRecConclusion(i){
   $('validBar').innerHTML='<span class="vtitle">推荐校验</span>'+
     '<span class="vitem '+(layoutOK?'ok':'no')+'">'+(layoutOK?'装箱布局通过不变量校验':'布局校验未通过')+'</span>'+
     '<span class="vitem ok">确定性布局（非混排估算）</span>'+
-    '<span class="vitem ok">单箱≤'+cm(LIFT_CAP)+'kg人工搬运上限</span>';
+    (state.results.unknownW?'<span class="vitem ok">重量未填 · 仅按尺寸计算（无承重约束）</span>':'<span class="vitem ok">单箱≤'+cm(LIFT_CAP)+'kg人工搬运上限</span>');
   const layerTxt=V.kind==='carton'?'每箱 '+pl.total+' 件：'+pl.nL+'×'+pl.nW+' 每层、'+pl.nH+' 层'+(pl.extra?('+顶部补 '+pl.extra+' 件'):'')+'，姿态 '+o.label:
     '每车 '+pl.total+' 箱：'+pl.nL+'×'+pl.nW+' 每层、'+pl.nH+' 层，箱体 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm';
   const truckTxt=bt?('运力：'+bt.name+' '+bt.trucks+' 辆 · 一车 '+bt.first.plan.total+' 箱'+(bt.fill?(' · 装载率 '+(bt.fill*100).toFixed(1)+'%'):'')):'运力：无可行车型';
   const sortTxt=V.kind==='truck'?'排序 = 所需车数少优先 → 装载率高优先':'排序 = 实测校准优先 → 装满率最高优先 → 箱数少兜底';
   $('diagBar').innerHTML='<div class="guide"><b>当前选中方案 · 装箱方式</b><br>'+esc(layerTxt)+'<br>'+esc(truckTxt)+'<br>'+
     '<br><span style="color:var(--sub)">承诺口径：硬盒紧密咬合、装车不留间隙、抗压忽略；'+sortTxt+'；推荐只用可校验的确定性布局，混排估算不进首选。点上方任意候选行可切换结论与视图；投产前仍须物理试装确认。</span></div>';
-  $('auditList').innerHTML='<div class="audit-item"><b>1. 单箱件数</b><br><code>实测校准优先（可高于或低于几何），无实测时用几何最优；再受承重与人工搬运上限约束</code><br>'+esc(first.plan.calibrated?'命中实测校准：'+first.plan.total+' 件':'几何 '+first.plan.nL+'×'+first.plan.nW+'×'+first.plan.nH+' 层 = '+first.plan.total+' 件')+'</div>'+
+  $('auditList').innerHTML='<div class="audit-item"><b>1. 单箱件数</b><br><code>实测校准优先（可高于或低于几何），无实测时用几何最优；'+(state.results.unknownW?'重量未填，忽略承重与人工搬运上限，只按尺寸排布':'再受承重与人工搬运上限约束')+'</code><br>'+esc(first.plan.calibrated?'命中实测校准：'+first.plan.total+' 件':'几何 '+first.plan.nL+'×'+first.plan.nW+'×'+first.plan.nH+' 层 = '+first.plan.total+' 件')+'</div>'+
     '<div class="audit-item"><b>2. 所需箱/车数</b><br><code>ceil(总件数 ÷ 单箱容量)</code><br>本方案 '+V.boxes+'，装满率 '+(V.fill*100).toFixed(1)+'%</div>'+
     '<div class="audit-item"><b>3. 装箱视图</b><br><code>buildGridLayout + validateLayout</code><br>视图件数 '+V.lay.length+'，校验'+(layoutOK?'通过':'未通过')+'，贴壁与顶部预留不计入已占</div>';
   $('warn').innerHTML=layoutOK?'':('<div class="note err">该候选布局校验未通过：'+V.v.bad.map(b=>b.type).join('、')+'。</div>');
@@ -1868,7 +1890,8 @@ function renderRecommend(R){
       c.first.plan.nL+'×'+c.first.plan.nW+'×'+c.first.plan.nH+'层',c.detail]
   });
   const v0=recView(0);
-  state.results={schemes,audits:[],box:v0.box,gap:v0.gap,mode:$('mode').value,
+  const recUnknownW=!(v0.first.product.weight>0&&(kind==='truck'||v0.box.maxLoad>0));
+  state.results={schemes,audits:[],box:v0.box,gap:v0.gap,mode:$('mode').value,unknownW:recUnknownW,
     validations:schemes.map((s,i)=>{const vv=recView(i).v;return {scheme:s.name.replace(/<[^>]+>/g,''),ok:vv?vv.ok:true,bad:vv?vv.bad:[]};}),
     vwOK:true,truncated:[],qtyWarns:R.qtyWarns||[]};
   renderBasisNote();
@@ -2221,7 +2244,7 @@ function exportReport(){
     '.grid{display:grid;grid-template-columns:1fr;gap:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.pair{grid-template-columns:1fr}}'+
     '.foot{font-size:12px;color:#5b6577;margin-top:24px;border-top:1px solid #dfe4ec;padding-top:10px}</style></head><body>'+
     '<h1>装箱计算复核报告</h1><p>生成时间：'+new Date().toLocaleString('zh-CN')+' ｜ 模式：'+(mode==='capacity'?'单品容量':mode==='order'?'整单装箱':mode==='rec-carton'?'推荐（产品→箱+车）':'推荐（外箱→货车）')+'</p>'+
-    '<div class="k" style="border-left-color:#2563eb"><b>本次计算参数快照：</b>容器内径 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm ｜ 承重 '+box.maxLoad+'g ｜ 箱自重 '+box.tare+'g ｜ 件间距 '+cm(gap.item)+'cm / 贴壁 '+cm(gap.wall)+'cm / 层间距 '+cm(gap.layer)+'cm / 顶部预留 '+cm(gap.top||0)+'cm'+(box.reserve?(' ｜ 空间预留 '+box.reserve+'%'):'')+'。<br>此快照为本次计算所用参数，报告其余数值均按此快照生成；如页面参数已改动，请以重新计算后的报告为准。</div>'+
+    '<div class="k" style="border-left-color:#2563eb"><b>本次计算参数快照：</b>容器内径 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm ｜ 承重 '+(box.maxLoad>0?box.maxLoad+'g':'未填（仅按尺寸）')+' ｜ 箱自重 '+box.tare+'g ｜ 件间距 '+cm(gap.item)+'cm / 贴壁 '+cm(gap.wall)+'cm / 层间距 '+cm(gap.layer)+'cm / 顶部预留 '+cm(gap.top||0)+'cm'+(box.reserve?(' ｜ 空间预留 '+box.reserve+'%'):'')+'。<br>此快照为本次计算所用参数，报告其余数值均按此快照生成；如页面参数已改动，请以重新计算后的报告为准。</div>'+
     '<h2>一、结论</h2><div class="k"><b>推荐方案：'+best.name+'</b> ｜ '+(mode==='rec-truck'?('所需车数 '+best.boxes+' 辆 ｜ 单车容量 '+(best.per?Math.round(best.per):'—')+' 箱/车'):('箱数 '+best.boxes+' ｜ 单箱容量 '+(best.per?Math.round(best.per):'—')+' 件'))+' ｜ 平面占位 '+((best.planar||0)*100).toFixed(1)+'% ｜ 体积利用 '+utilFmt(best.util)+'</div>'+
     '<div class="k"><b>结果可信度：'+tierOf(best).label+'</b> ｜ '+tierOf(best).desc+'。（可信度只标注数据来源，不改变任何件数/箱数计算）</div>'+
     '<div class="k" style="border-left-color:#b45309"><b>瓶颈归因：</b>'+bottleneckText(best)+'</div>'+
@@ -2230,7 +2253,7 @@ function exportReport(){
     (function(){
       const bad=validations.filter(v=>!v.ok);
       const rows=[
-        ['不变量断言（重叠/越界/超重/件数守恒/整单总量守恒）',bad.length===0?'通过':'未通过',bad.length===0?('覆盖 '+validations.length+' 项检查'):(bad.map(v=>v.scheme).join('、')+' 异常')],
+        [(state.results.unknownW?'不变量断言（重叠/越界/件数守恒/整单总量守恒；重量未知未做超重校验）':'不变量断言（重叠/越界/超重/件数守恒/整单总量守恒）'),bad.length===0?'通过':'未通过',bad.length===0?('覆盖 '+validations.length+' 项检查'):(bad.map(v=>v.scheme).join('、')+' 异常')],
         ['体积重算法校验',vwOK?'通过':'未通过','独立手算 ÷6000 与工具计算一致（体积重仅作算法自检，不参与费用）'],
         ['数量截断',(!truncated||!truncated.length)?'未截断':'已截断',(!truncated||!truncated.length)?'全部件数参与模拟':(truncated.map(t=>t.name+' '+t.want+'→'+t.sim).join('；'))],
         ['结果可信度',tierOf(best).label,tierOf(best).desc],
@@ -2249,7 +2272,7 @@ function exportReport(){
     schemes.map(s=>'<tr><td>'+s.name+(s.best?'（推荐）':'')+'</td><td>'+tierOf(s).label+'</td><td>'+s.boxes+'</td><td>'+(s.per?Math.round(s.per):'—')+'</td><td>'+((s.planar||0)*100).toFixed(1)+'%</td><td>'+utilFmt(s.util)+'</td><td>'+bottleneckText(s)+'</td><td>'+s.note+'</td></tr>').join('')+'</table>'+
     '<h2>四、计算依据</h2>'+audits.map((a,i)=>'<p><b>'+(i+1)+'. '+a.label+'</b><br><code>'+a.formula+'</code><br>'+a.calc+'</p>').join('')+
     '<h2>五、装箱视图</h2><div class="grid"><div><img src="'+img3+'" alt="3D视图"></div><div class="pair"><div><img src="'+imgt+'" alt="俯视图"></div><div><img src="'+imgs+'" alt="侧视图"></div></div></div><p class="hint">'+esc($('dimBar').textContent)+'</p><p class="hint">视图状态：'+esc($('viewInfo').textContent)+'（尺寸数值从实际排布读取，贴壁与顶部预留不计入已占）</p>'+
-    '<h2>六、输入与口径</h2><p>箱型内径 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm'+(box.reserve?('（已含空间预留 '+box.reserve+'%，等效可用；原始内径 '+cm(box.L/Math.cbrt(1-box.reserve/100))+'×'+cm(box.W/Math.cbrt(1-box.reserve/100))+'×'+cm(box.H/Math.cbrt(1-box.reserve/100))+'cm）'):'')+'，承重 '+box.maxLoad+'g，自重 '+box.tare+'g；件间距 '+cm(gap.item)+'cm，贴壁 '+cm(gap.wall)+'cm，层间距 '+cm(gap.layer)+'cm，顶部预留 '+cm(gap.top||0)+'cm。</p>'+
+    '<h2>六、输入与口径</h2><p>箱型内径 '+cm(box.L)+'×'+cm(box.W)+'×'+cm(box.H)+'cm'+(box.reserve?('（已含空间预留 '+box.reserve+'%，等效可用；原始内径 '+cm(box.L/Math.cbrt(1-box.reserve/100))+'×'+cm(box.W/Math.cbrt(1-box.reserve/100))+'×'+cm(box.H/Math.cbrt(1-box.reserve/100))+'cm）'):'')+'，承重 '+(box.maxLoad>0?box.maxLoad+'g':'未填（仅按尺寸）')+'，自重 '+box.tare+'g；件间距 '+cm(gap.item)+'cm，贴壁 '+cm(gap.wall)+'cm，层间距 '+cm(gap.layer)+'cm，顶部预留 '+cm(gap.top||0)+'cm。</p>'+
     '<p>商品（名称 / 长 / 宽 / 高 / 重 / 数 / 可旋转）：</p><table><tr><th>商品</th></tr>'+inputs.map(v=>'<tr><td>'+v+'</td></tr>').join('')+'</table>'+
     '<p class="foot">校验状态见第二节：不变量断言与计费重为算法级自检，<b>不含物理试装验证</b>。口径由业务确认，算法仅执行；间隙/承重/体积重除数需你核对真实箱规。混排方案为启发式估算，投产前必须物理试装抽检（新SKU建议 100% 试装一次），并把试装件数回填校准口径。<br><b>把本报告给到你本人</b>，用于装箱决策与复核；如需转交包装或物流同事，请在转发时注明口径来源与试装前提。</p></body></html>';
   const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob);
